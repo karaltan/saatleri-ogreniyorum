@@ -1,1 +1,82 @@
+name: Android APK Olustur
 
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Web dosyalarini hazirla
+        run: |
+          mkdir -p www assets
+          cp index.html www/
+          [ -f manifest.json ] && cp manifest.json www/
+          [ -f sw.js ] && cp sw.js www/
+          [ -f icon-192.png ] && cp icon-192.png www/
+          [ -f icon-512.png ] && cp icon-512.png www/
+          [ -f splash.jpg ] && cp splash.jpg www/
+          [ -f icon-512.png ] && cp icon-512.png assets/icon-only.png
+          [ -f icon-512.png ] && cp icon-512.png assets/icon-foreground.png
+          [ -f icon-512.png ] && cp icon-512.png assets/icon-background.png
+          [ -f splash.jpg ] && cp splash.jpg assets/splash.png
+
+      - name: Capacitor projesini kur
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          node -e '
+            const fs = require("fs");
+            const cfg = {
+              appId: "com.saatleriogreniyorum.app",
+              appName: "Saatleri Ogreniyorum",
+              webDir: "www",
+              android: { allowMixedContent: true }
+            };
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
+          '
+          npx cap add android
+
+      - name: Ikon ve acilis ekranini uygula
+        continue-on-error: true
+        run: |
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#3b82f6' --splashBackgroundColor '#4cc3f7'
+
+      - name: Android projesini esitle
+        run: npx cap sync android
+
+      - name: APK derle (Debug)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: APK dosyasini hazirla
+        run: |
+          mkdir -p output
+          cp android/app/build/outputs/apk/debug/app-debug.apk output/Saatleri-Ogreniyorum.apk
+
+      - name: APK dosyasini yayinla (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Saatleri-Ogreniyorum-APK
+          path: output/Saatleri-Ogreniyorum.apk
+          retention-days: 30
